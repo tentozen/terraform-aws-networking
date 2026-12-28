@@ -65,6 +65,7 @@ The proxy instance and app→proxy route are managed separately (e.g. in an egre
 | `azs` | list(string) | (required) | Availability zones. Single for non-prod, multiple for prod |
 | `deploy_nat` | bool | `true` | Deploy NAT for app subnet outbound internet |
 | `use_fck_nat` | bool | `false` | Use fck-nat (~$3/mo) instead of managed NAT Gateway (~$32/mo) |
+| `nat_eip_allocation_ids` | map(string) | `{}` | Existing EIP allocation IDs for the NAT, keyed by AZ. Keys must be in `azs` |
 | `internal_domain` | string | (required) | Internal domain for Route53 private zone |
 | `deploy_proxy_subnet` | bool | `false` | Deploy a dedicated proxy subnet for transparent egress proxy |
 | `deploy_ssm_endpoints` | bool | `false` | Deploy SSM VPC interface endpoints (~$22/mo per AZ) |
@@ -80,7 +81,7 @@ The proxy instance and app→proxy route are managed separately (e.g. in an egre
 | `app_subnet_ids` | Map of AZ → app subnet ID |
 | `data_subnet_ids` | Map of AZ → data subnet ID |
 | `proxy_subnet_ids` | Map of AZ → proxy subnet ID (empty if proxy disabled) |
-| `nat_public_ips` | Map of AZ → NAT EIP (empty if NAT disabled or using fck-nat) |
+| `nat_public_ips` | Map of AZ → NAT EIP (module-created or supplied; fck-nat AZs without a supplied EIP are omitted) |
 | `app_route_table_ids` | Map of AZ → app route table ID |
 | `private_zone_id` | Route53 private hosted zone ID |
 | `internal_domain` | Internal domain name |
@@ -100,6 +101,37 @@ The proxy instance and app→proxy route are managed separately (e.g. in an egre
 - **Dedicated proxy subnet** — avoids routing loops. Proxy subnet routes to NAT, app subnet routes to proxy.
 - **`app_route_table_ids` output** — allows the egress-proxy terraform to create the `0.0.0.0/0 → proxy ENI` route on the app route table via `terraform_remote_state`, without a round-trip back to this module.
 - **Removing the proxy** — set `deploy_proxy_subnet = false`. NAT switches back to managing the app route table. Destroy the egress-proxy terraform first (removes the app→proxy route and the instance).
+
+### Static egress IPs
+
+By default the NAT's public IP lives in this module's state: the NAT Gateway EIP is released if the VPC is rebuilt or `azs` changes, and fck-nat gets an ephemeral IP that changes whenever the instance is replaced. That's fine until a third party allowlists the IP (partner APIs, client firewalls, webhooks, SPF).
+
+For a stable egress IP, create the EIP in its own Terraform state with `prevent_destroy` and pass the allocation ID in:
+
+```hcl
+# separate stack, e.g. network/nat-eip
+resource "aws_eip" "nat" {
+  domain = "vpc"
+  tags   = { Name = "myapp-prod-nat-eip-ap-south-1a" }
+
+  lifecycle { prevent_destroy = true }
+}
+
+output "nat_eip_allocation_ids" {
+  value = { "ap-south-1a" = aws_eip.nat.allocation_id }
+}
+```
+
+```hcl
+module "networking" {
+  # ...
+  nat_eip_allocation_ids = data.terraform_remote_state.nat_eip.outputs.nat_eip_allocation_ids
+}
+```
+
+- **NAT Gateway** — uses the supplied EIP; the module only creates EIPs for AZs not in the map.
+- **fck-nat** — the instance associates the EIP itself at boot (the fck-nat module grants the IAM permission). Adding or changing the EIP replaces the instance, so expect a brief egress outage.
+- **Changing the EIP on an existing NAT Gateway** replaces the gateway. To keep an IP that's already allowlisted, move the module-created EIP into the new stack (`terraform state rm` here, `terraform import` there) instead of allocating a new one.
 
 ### SSM VPC endpoints
 
