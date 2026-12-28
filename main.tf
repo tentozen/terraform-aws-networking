@@ -90,7 +90,7 @@ resource "aws_nat_gateway" "main" {
 module "fck_nat" {
   for_each = var.deploy_nat && var.use_fck_nat ? local.az_index : {}
 
-  source = "git::https://github.com/RaJiska/terraform-aws-fck-nat.git"
+  source = "git::https://github.com/RaJiska/terraform-aws-fck-nat.git?ref=v1.6.1"
   name   = "${local.tenant}-nat-${each.key}"
 
   vpc_id        = aws_vpc.main.id
