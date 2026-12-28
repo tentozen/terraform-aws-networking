@@ -47,7 +47,7 @@ The proxy instance and app→proxy route are managed separately (e.g. in an egre
 | Data subnets | /24 per AZ — RDS, ElastiCache (isolated, no internet route) |
 | Proxy subnets (optional) | /24 per AZ — transparent egress proxy, routes to NAT |
 | Internet Gateway | Public subnet routing |
-| NAT (optional) | Managed NAT Gateway or fck-nat (t4g.nano) per AZ |
+| NAT (optional) | Managed NAT Gateway or fck-nat (t4g.nano) per AZ, or one shared (`single_nat`) |
 | Route tables | Per tier, with appropriate routing |
 | S3 VPC endpoint | Gateway endpoint on all route tables |
 | SSM VPC endpoints (optional) | Interface endpoints for ssm, ssmmessages, ec2messages |
@@ -65,7 +65,8 @@ The proxy instance and app→proxy route are managed separately (e.g. in an egre
 | `azs` | list(string) | (required) | Availability zones. Single for non-prod, multiple for prod |
 | `deploy_nat` | bool | `true` | Deploy NAT for app subnet outbound internet |
 | `use_fck_nat` | bool | `false` | Use fck-nat (~$3/mo) instead of managed NAT Gateway (~$32/mo) |
-| `nat_eip_allocation_ids` | map(string) | `{}` | Existing EIP allocation IDs for the NAT, keyed by AZ. Keys must be in `azs` |
+| `single_nat` | bool | `false` | One NAT in the first AZ, shared by every app subnet. For non-prod multi-AZ layouts |
+| `nat_eip_allocation_ids` | map(string) | `{}` | Existing EIP allocation IDs for the NAT, keyed by AZ. Keys must be in `azs` (only `azs[0]` with `single_nat`) |
 | `internal_domain` | string | (required) | Internal domain for Route53 private zone |
 | `deploy_proxy_subnet` | bool | `false` | Deploy a dedicated proxy subnet for transparent egress proxy |
 | `deploy_ssm_endpoints` | bool | `false` | Deploy SSM VPC interface endpoints (~$22/mo per AZ) |
@@ -101,6 +102,23 @@ The proxy instance and app→proxy route are managed separately (e.g. in an egre
 - **Dedicated proxy subnet** — avoids routing loops. Proxy subnet routes to NAT, app subnet routes to proxy.
 - **`app_route_table_ids` output** — allows the egress-proxy terraform to create the `0.0.0.0/0 → proxy ENI` route on the app route table via `terraform_remote_state`, without a round-trip back to this module.
 - **Removing the proxy** — set `deploy_proxy_subnet = false`. NAT switches back to managing the app route table. Destroy the egress-proxy terraform first (removes the app→proxy route and the instance).
+
+### Single NAT for non-prod
+
+ALBs and RDS subnet groups need subnets in at least two AZs, so even a non-prod environment whose workloads run in one AZ ends up with `azs = [a, b]` — and, by default, two NATs (double the cost, two egress IPs).
+
+```hcl
+module "networking" {
+  # ...
+  azs        = ["ap-south-1a", "ap-south-1b"]
+  single_nat = true
+}
+```
+
+- One NAT (Gateway or fck-nat) in `azs[0]`; every app route table (and the proxy route table, if deployed) routes `0.0.0.0/0` through it.
+- **Cross-AZ traffic** — egress from app subnets in other AZs crosses AZs (~$0.01/GB each way). Negligible at non-prod volume.
+- **Single point of failure** — if the NAT's AZ fails, egress fails for every AZ. Use one NAT per AZ (the default) for production.
+- Combine with `nat_eip_allocation_ids = { (azs[0]) = "eipalloc-..." }` for one stable egress IP.
 
 ### Static egress IPs
 
