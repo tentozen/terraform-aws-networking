@@ -13,7 +13,7 @@ TenToZen's opinionated AWS networking module — 3-tier VPC with public, app, an
 
 ```hcl
 module "networking" {
-  source = "git::git@github.com:tentozen/terraform-aws-networking.git?ref=v0.0.4"
+  source = "git::git@github.com:tentozen/terraform-aws-networking.git?ref=v0.0.5"
 
   app_name        = "myapp"
   environment     = "prod"
@@ -28,7 +28,7 @@ module "networking" {
 
 ```hcl
 module "networking" {
-  source = "git::git@github.com:tentozen/terraform-aws-networking.git?ref=v0.0.4"
+  source = "git::git@github.com:tentozen/terraform-aws-networking.git?ref=v0.0.5"
 
   app_name               = "myapp"
   environment            = "prod"
