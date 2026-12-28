@@ -310,9 +310,9 @@ resource "aws_cloudwatch_log_group" "dns_query_logs" {
 }
 
 resource "aws_route53_resolver_query_log_config" "main" {
-  count            = var.enable_dns_query_logging ? 1 : 0
-  name             = "${local.tenant}-dns-query-log"
-  destination_arn  = aws_cloudwatch_log_group.dns_query_logs[0].arn
+  count           = var.enable_dns_query_logging ? 1 : 0
+  name            = "${local.tenant}-dns-query-log"
+  destination_arn = aws_cloudwatch_log_group.dns_query_logs[0].arn
 
   tags = { Name = "${local.tenant}-dns-query-log" }
 }
