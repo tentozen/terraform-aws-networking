@@ -49,7 +49,7 @@ resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.main.id
   cidr_block              = cidrsubnet(var.vpc_cidr, 8, each.value)
   availability_zone       = each.key
-  map_public_ip_on_launch = true
+  map_public_ip_on_launch = false # instances needing a public IP request one explicitly
 
   tags = { Name = "${local.tenant}-public-${each.key}" }
 }
