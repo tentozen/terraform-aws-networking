@@ -1,6 +1,21 @@
 locals {
   tenant   = "${var.app_name}-${var.environment}"
   az_index = { for i, az in var.azs : az => i }
+
+  # AZs that get a NAT, and which NAT each app subnet routes through
+  nat_azs = var.single_nat ? { (var.azs[0]) = 0 } : local.az_index
+  nat_az  = { for az in var.azs : az => var.single_nat ? var.azs[0] : az }
+
+  # NAT manages the last subnet before exit:
+  # with proxy  → proxy RT (proxy → NAT → internet)
+  # without     → app RTs  (app → NAT → internet)
+  fck_nat_route_table_ids = {
+    for nat in keys(local.nat_azs) : nat => (
+      var.deploy_proxy_subnet
+      ? { "nat-${nat}" = aws_route_table.proxy[0].id }
+      : { for az, owner in local.nat_az : "nat-${az}" => aws_route_table.app[az].id if owner == nat }
+    )
+  }
 }
 
 # =============================================================================
@@ -76,7 +91,7 @@ data "aws_eip" "nat" {
 
 resource "aws_eip" "nat" {
   for_each = var.deploy_nat && !var.use_fck_nat ? {
-    for az, i in local.az_index : az => i if !contains(keys(var.nat_eip_allocation_ids), az)
+    for az, i in local.nat_azs : az => i if !contains(keys(var.nat_eip_allocation_ids), az)
   } : {}
 
   domain = "vpc"
@@ -85,7 +100,7 @@ resource "aws_eip" "nat" {
 }
 
 resource "aws_nat_gateway" "main" {
-  for_each = var.deploy_nat && !var.use_fck_nat ? local.az_index : {}
+  for_each = var.deploy_nat && !var.use_fck_nat ? local.nat_azs : {}
 
   allocation_id = lookup(var.nat_eip_allocation_ids, each.key, try(aws_eip.nat[each.key].id, null))
   subnet_id     = aws_subnet.public[each.key].id
@@ -98,7 +113,7 @@ resource "aws_nat_gateway" "main" {
 # --- fck-nat ---
 
 module "fck_nat" {
-  for_each = var.deploy_nat && var.use_fck_nat ? local.az_index : {}
+  for_each = var.deploy_nat && var.use_fck_nat ? local.nat_azs : {}
 
   source = "git::https://github.com/RaJiska/terraform-aws-fck-nat.git?ref=v1.6.1"
   name   = "${local.tenant}-nat-${each.key}"
@@ -111,17 +126,8 @@ module "fck_nat" {
   # Instance associates the EIP itself at boot; none → ephemeral public IP
   eip_allocation_ids = compact([lookup(var.nat_eip_allocation_ids, each.key, "")])
 
-  # NAT manages the last subnet before exit:
-  # with proxy  → proxy RT (proxy → NAT → internet)
-  # without     → app RT   (app → NAT → internet)
   update_route_tables = true
-  route_tables_ids = {
-    "nat-${each.key}" = (
-      var.deploy_proxy_subnet
-        ? aws_route_table.proxy[0].id
-        : aws_route_table.app[each.key].id
-    )
-  }
+  route_tables_ids    = local.fck_nat_route_table_ids[each.key]
 
   depends_on = [aws_internet_gateway.main]
 
@@ -159,7 +165,7 @@ resource "aws_route" "app_nat" {
 
   route_table_id         = aws_route_table.app[each.key].id
   destination_cidr_block = "0.0.0.0/0"
-  nat_gateway_id         = aws_nat_gateway.main[each.key].id
+  nat_gateway_id         = aws_nat_gateway.main[local.nat_az[each.key]].id
 }
 
 # Route managed by us for NAT Gateway (proxy subnet, when not using fck-nat)

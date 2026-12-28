@@ -44,6 +44,17 @@ variable "nat_eip_allocation_ids" {
     condition     = alltrue([for az in keys(var.nat_eip_allocation_ids) : contains(var.azs, az)])
     error_message = "Every key in nat_eip_allocation_ids must be an AZ listed in var.azs."
   }
+
+  validation {
+    condition     = !var.single_nat || alltrue([for az in keys(var.nat_eip_allocation_ids) : az == var.azs[0]])
+    error_message = "With single_nat = true the only NAT is in the first AZ, so nat_eip_allocation_ids may only contain var.azs[0]."
+  }
+}
+
+variable "single_nat" {
+  type        = bool
+  default     = false
+  description = "Create one NAT in the first AZ and route every app subnet through it. For non-prod multi-AZ layouts where AZ-independent egress is not required."
 }
 
 variable "internal_domain" {
