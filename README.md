@@ -49,7 +49,7 @@ The proxy instance and app→proxy route are managed separately (e.g. in an egre
 | Resource | Details |
 |----------|---------|
 | VPC | Single VPC with DNS support |
-| Public subnets | /24 per AZ — ALB, NAT, public-facing services |
+| Public subnets | /24 per AZ — ALB, NAT, public-facing services (no automatic public IPs) |
 | App subnets | /20 per AZ — workloads, EKS nodes (large IP space for pods) |
 | Data subnets | /24 per AZ — RDS, ElastiCache (isolated, no internet route) |
 | Proxy subnets (optional) | /24 per AZ — transparent egress proxy, routes to NAT |
@@ -103,6 +103,7 @@ The proxy instance and app→proxy route are managed separately (e.g. in an egre
 - **NAT is optional** — `deploy_nat = false` skips NAT entirely. Use `use_fck_nat = true` for a ~$3/mo alternative to the ~$32/mo managed NAT Gateway.
 - **S3 VPC endpoint** — gateway endpoint attached to all route tables, no internet hop for S3 traffic
 - **Private hosted zone** — internal service discovery (e.g. `grafana.myapp.internal`)
+- **No automatic public IPs in public subnets** — `map_public_ip_on_launch = false` (Security Hub EC2.15). ALBs, NAT Gateways and fck-nat don't need it; an instance that needs a public IP requests one explicitly (`associate_public_ip_address = true` and/or an EIP). Upgrading from v0.0.4 or earlier: an in-place subnet change; running instances keep their IPs, only new launches are affected.
 - **Default security group locked down** — all ingress and egress rules removed (Security Hub / CIS EC2.2). Anything launched without an explicit security group gets no connectivity, so always attach one. Upgrading from v0.0.4 or earlier: anything still using the default SG loses connectivity on apply. On destroy, Terraform only forgets the default SG; it doesn't restore the original rules.
 
 ### Egress proxy support
