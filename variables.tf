@@ -35,6 +35,17 @@ variable "use_fck_nat" {
   description = "Use fck-nat (t4g.nano) instead of managed NAT Gateway. Ignored if deploy_nat = false."
 }
 
+variable "nat_eip_allocation_ids" {
+  type        = map(string)
+  default     = {}
+  description = "Existing EIP allocation IDs to attach to the NAT, keyed by AZ. Use when the egress IP is allowlisted by a third party and must outlive the VPC. AZs without an entry get a module-created EIP (NAT Gateway) or an ephemeral public IP (fck-nat)."
+
+  validation {
+    condition     = alltrue([for az in keys(var.nat_eip_allocation_ids) : contains(var.azs, az)])
+    error_message = "Every key in nat_eip_allocation_ids must be an AZ listed in var.azs."
+  }
+}
+
 variable "internal_domain" {
   type        = string
   description = "Internal domain for Route53 private hosted zone (e.g. dojo.internal)"
