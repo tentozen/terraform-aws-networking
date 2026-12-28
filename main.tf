@@ -64,10 +64,20 @@ resource "aws_internet_gateway" "main" {
 # NAT — Gateway (default) or fck-nat (cost-conscious)
 # =============================================================================
 
+# --- EIPs — supplied via nat_eip_allocation_ids, else module-created (NAT Gateway only) ---
+
+data "aws_eip" "nat" {
+  for_each = var.deploy_nat ? var.nat_eip_allocation_ids : {}
+
+  id = each.value
+}
+
 # --- NAT Gateway ---
 
 resource "aws_eip" "nat" {
-  for_each = var.deploy_nat && !var.use_fck_nat ? local.az_index : {}
+  for_each = var.deploy_nat && !var.use_fck_nat ? {
+    for az, i in local.az_index : az => i if !contains(keys(var.nat_eip_allocation_ids), az)
+  } : {}
 
   domain = "vpc"
 
@@ -77,7 +87,7 @@ resource "aws_eip" "nat" {
 resource "aws_nat_gateway" "main" {
   for_each = var.deploy_nat && !var.use_fck_nat ? local.az_index : {}
 
-  allocation_id = aws_eip.nat[each.key].id
+  allocation_id = lookup(var.nat_eip_allocation_ids, each.key, try(aws_eip.nat[each.key].id, null))
   subnet_id     = aws_subnet.public[each.key].id
 
   depends_on = [aws_internet_gateway.main]
@@ -97,6 +107,9 @@ module "fck_nat" {
   subnet_id     = aws_subnet.public[each.key].id
   instance_type = "t4g.nano"
   ha_mode       = false
+
+  # Instance associates the EIP itself at boot; none → ephemeral public IP
+  eip_allocation_ids = compact([lookup(var.nat_eip_allocation_ids, each.key, "")])
 
   # NAT manages the last subnet before exit:
   # with proxy  → proxy RT (proxy → NAT → internet)

@@ -15,7 +15,10 @@ output "data_subnet_ids" {
 }
 
 output "nat_public_ips" {
-  value = var.deploy_nat && !var.use_fck_nat ? { for az, eip in aws_eip.nat : az => eip.public_ip } : {}
+  value = merge(
+    { for az, eip in aws_eip.nat : az => eip.public_ip },
+    { for az, eip in data.aws_eip.nat : az => eip.public_ip },
+  )
 }
 
 output "private_zone_id" {
