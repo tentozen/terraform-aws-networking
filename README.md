@@ -2,6 +2,13 @@
 
 TenToZen's opinionated AWS networking module — 3-tier VPC with public, app, and data subnets, optional NAT, optional proxy subnet for transparent egress control, SSM VPC endpoints, Route53 private hosted zone, and S3 VPC endpoint.
 
+## Requirements
+
+| Name | Version |
+|------|---------|
+| Terraform | >= 1.9 |
+| hashicorp/aws | >= 6.0 |
+
 ## Usage
 
 ```hcl
