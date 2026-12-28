@@ -53,6 +53,7 @@ The proxy instance and app→proxy route are managed separately (e.g. in an egre
 | App subnets | /20 per AZ — workloads, EKS nodes (large IP space for pods) |
 | Data subnets | /24 per AZ — RDS, ElastiCache (isolated, no internet route) |
 | Proxy subnets (optional) | /24 per AZ — transparent egress proxy, routes to NAT |
+| Default security group | All rules removed (locked down) |
 | Internet Gateway | Public subnet routing |
 | NAT (optional) | Managed NAT Gateway or fck-nat (t4g.nano) per AZ, or one shared (`single_nat`) |
 | Route tables | Per tier, with appropriate routing |
@@ -102,6 +103,7 @@ The proxy instance and app→proxy route are managed separately (e.g. in an egre
 - **NAT is optional** — `deploy_nat = false` skips NAT entirely. Use `use_fck_nat = true` for a ~$3/mo alternative to the ~$32/mo managed NAT Gateway.
 - **S3 VPC endpoint** — gateway endpoint attached to all route tables, no internet hop for S3 traffic
 - **Private hosted zone** — internal service discovery (e.g. `grafana.myapp.internal`)
+- **Default security group locked down** — all ingress and egress rules removed (Security Hub / CIS EC2.2). Anything launched without an explicit security group gets no connectivity, so always attach one. Upgrading from v0.0.4 or earlier: anything still using the default SG loses connectivity on apply. On destroy, Terraform only forgets the default SG; it doesn't restore the original rules.
 
 ### Egress proxy support
 
