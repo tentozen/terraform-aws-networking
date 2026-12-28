@@ -30,6 +30,15 @@ resource "aws_vpc" "main" {
   tags = { Name = "${local.tenant}-vpc" }
 }
 
+# Default SG: all rules removed, so nothing launched without an explicit SG gets connectivity
+resource "aws_default_security_group" "default" {
+  vpc_id  = aws_vpc.main.id
+  ingress = []
+  egress  = []
+
+  tags = { Name = "${local.tenant}-default-sg-locked" }
+}
+
 # =============================================================================
 # Subnets (per AZ)
 # =============================================================================
